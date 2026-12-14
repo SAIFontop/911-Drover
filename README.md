@@ -35,6 +35,9 @@ A lightweight user-mode DLL is injected into Discord Phoenix. On the first 74-by
 3. Run **911Drover.exe** and click **Activate**.
 4. Open Discord Phoenix and join a voice channel.
 
+Release builds are code-signed through the SignPath Foundation program:
+free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org).
+
 **Uninstall:** open **911Drover.exe** and click **Uninstall**. It removes the startup entry and the local data folder.
 
 ## Requirements
