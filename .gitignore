@@ -1,0 +1,20 @@
+﻿# build output
+bin/
+obj/
+out/
+unsigned/
+signed/
+.vs/
+
+# compiled files
+*.obj
+*.res
+*.exp
+*.lib
+*.pdb
+*.log
+version_gen.h
+
+# user files
+*.user
+*.suo

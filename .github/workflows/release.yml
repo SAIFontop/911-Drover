@@ -1,0 +1,94 @@
+name: release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version to release (for example 1.0.0)'
+        required: true
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Resolve version
+        id: version
+        shell: pwsh
+        run: |
+          if ('${{ github.ref_type }}' -eq 'tag') {
+            $version = '${{ github.ref_name }}'.TrimStart('v')
+          } else {
+            $version = '${{ inputs.version }}'
+          }
+          "version=$version" >> $env:GITHUB_OUTPUT
+          "VERSION=$version" >> $env:GITHUB_ENV
+
+      - name: Build native components
+        shell: pwsh
+        run: .\build.ps1 -Version $env:VERSION
+
+      - name: Build control panel
+        shell: pwsh
+        run: dotnet publish src/mini -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:Version=$env:VERSION -p:FileVersion="$env:VERSION.0" -o out/app
+
+      - name: Assemble unsigned package
+        shell: pwsh
+        run: |
+          $out = 'unsigned'
+          New-Item -ItemType Directory -Force -Path "$out/bin" | Out-Null
+          Copy-Item 'out/app/911Drover.exe' $out
+          Copy-Item 'out/app/*_cor3.dll' $out
+          Copy-Item 'bin/911drover.dll' "$out/bin"
+          Copy-Item 'resources/911drover-packet.bin' "$out/bin"
+          Copy-Item 'packaging/README.txt' "$out/README.txt"
+
+      - name: Upload unsigned artifact
+        id: upload-unsigned
+        uses: actions/upload-artifact@v7
+        with:
+          name: release-unsigned
+          path: unsigned/
+          overwrite: true
+
+      - name: Sign with SignPath
+        id: sign
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ secrets.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG }}
+          artifact-configuration-slug: ${{ vars.SIGNPATH_ARTIFACT_CONFIGURATION_SLUG }}
+          github-artifact-id: ${{ steps.upload-unsigned.outputs.artifact-id }}
+          wait-for-completion: true
+          output-artifact-directory: signed
+          parameters: |
+            version: "${{ steps.version.outputs.version }}"
+
+      - name: Package signed release
+        shell: pwsh
+        run: |
+          $zip = "911Drover-v$env:VERSION.zip"
+          Compress-Archive -Path 'signed/*' -DestinationPath $zip -Force
+
+      - name: Create GitHub release
+        uses: softprops/action-gh-release@v3
+        with:
+          tag_name: v${{ steps.version.outputs.version }}
+          name: 911 Drover v${{ steps.version.outputs.version }}
+          files: 911Drover-v*.zip
+          generate_release_notes: true

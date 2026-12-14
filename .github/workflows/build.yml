@@ -1,0 +1,46 @@
+name: build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Build native components
+        shell: pwsh
+        run: .\build.ps1
+
+      - name: Build control panel
+        shell: pwsh
+        run: dotnet publish src/mini -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o out/app
+
+      - name: Assemble package
+        shell: pwsh
+        run: |
+          $out = 'out/package'
+          New-Item -ItemType Directory -Force -Path "$out/bin" | Out-Null
+          Copy-Item 'out/app/911Drover.exe' $out
+          Copy-Item 'out/app/*_cor3.dll' $out
+          Copy-Item 'bin/911drover.dll' "$out/bin"
+          Copy-Item 'resources/911drover-packet.bin' "$out/bin"
+          Copy-Item 'packaging/README.txt' "$out/README.txt"
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: 911Drover-win-x64
+          path: out/package
